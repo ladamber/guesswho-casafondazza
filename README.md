@@ -15,6 +15,7 @@ Provarlo sul computer: aprire `index.html` con un doppio clic.
 - `mqtt.min.js`: libreria per la partita online (licenza MIT, vedi `MQTT-LICENSE.md`)
 - `01.webp` … `28.webp`: le tessere
 - `morandi.jpg`: la foto che compare quando si indovina
+- `ugo.jpg`: la foto che compare quando si sbaglia
 
 ## Come funziona la partita online
 I due dispositivi si scambiano i messaggi tramite server pubblici gratuiti (broker MQTT). Il personaggio segreto resta sul dispositivo di chi lo ha scelto: all'avversario arrivano solo domande, risposte e ipotesi.

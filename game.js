@@ -60,8 +60,8 @@
       '<li>Ogni giocatore ha un <strong>personaggio segreto</strong> scelto tra le 28 tessere.</li>' +
       '<li>Al tuo turno scegli <strong>una domanda</strong> dalla lista: la risposta è sempre <strong>SÌ</strong> o <strong>NO</strong> e si riferisce al personaggio segreto dell\'avversario.</li>' +
       '<li>Clicca sulle tessere per <strong>abbassarle</strong> quando non sono più compatibili con le risposte (ricliccale per rialzarle). Se vuoi, puoi attivare l\'abbassamento automatico.</li>' +
-      '<li>Premi <strong>Fine turno</strong> per passare la mano.</li>' +
-      '<li>Quando pensi di aver capito, premi <strong>Indovina il personaggio</strong> e clicca sulla tessera: se sbagli, perdi!</li>' +
+      '<li>Dopo la risposta il turno passa <strong>subito all\'avversario</strong>: nel frattempo puoi continuare ad abbassare le tessere.</li>' +
+      '<li>Quando pensi di aver capito, premi <strong>Indovina il personaggio</strong> e clicca la tessera: <strong>non viene chiesta conferma</strong> e, se sbagli, perdi!</li>' +
       '</ol>' +
       '<p><strong>Da solo</strong>: giochi contro il computer. Anche lui ha un personaggio segreto (il tuo si vede nel pannello a destra) e ti farà delle domande.</p>' +
       '<p><strong>In due</strong>: si gioca online, ognuno dal proprio dispositivo. Uno crea la partita e riceve un codice, l\'altro lo inserisce (o apre il link) dal proprio dispositivo. Serve la connessione a internet e la pagina deve restare aperta per tutta la partita.</p>' +
@@ -107,7 +107,6 @@
     return {
       mode: mode,       // 'solo' | 'online'
       players: players,
-      asked: false,
       guessing: false,
       over: false,
       busy: false,      // il computer sta pensando / si aspetta l'esito di un'ipotesi
@@ -182,7 +181,6 @@
       '<label class="auto"><input type="checkbox" id="auto"> Abbassa automaticamente le tessere</label>' +
       '<div class="actions">' +
       '<button class="btn btn-teal" id="btn-guess">Indovina il personaggio</button>' +
-      '<button class="btn btn-green" id="btn-end">Fine turno</button>' +
       '</div>' +
       '<h3>Cronologia</h3>' +
       '<ul class="log" id="log"></ul>' +
@@ -198,7 +196,6 @@
     $('#auto').checked = state.auto;
     $('#auto').addEventListener('change', function (e) { state.auto = e.target.checked; });
     $('#btn-guess').addEventListener('click', toggleGuess);
-    $('#btn-end').addEventListener('click', endTurn);
     $('#btn-rules').addEventListener('click', showRules);
     $('#btn-new').addEventListener('click', askNewGame);
 
@@ -226,7 +223,7 @@
       if (state.waitAnswer) { el.innerHTML = 'In attesa della risposta di ' + on + '…'; el.classList.add('busy'); return; }
       if (!state.myTurn) { el.innerHTML = 'Turno di ' + on + ' — nel frattempo puoi abbassare le tessere'; el.classList.add('busy'); return; }
       if (state.guessing) { el.textContent = 'Clicca la tessera che pensi sia quella giusta'; el.classList.add('guess'); return; }
-      el.textContent = state.asked ? 'Abbassa le tessere e poi premi “Fine turno”' : 'Il tuo turno: fai una domanda o prova a indovinare';
+      el.textContent = myTurnText();
       return;
     }
     if (state.busy) { el.textContent = 'Il computer sta pensando…'; el.classList.add('busy'); return; }
@@ -235,7 +232,11 @@
       el.classList.add('guess');
       return;
     }
-    el.textContent = state.asked ? 'Abbassa le tessere e poi premi “Fine turno”' : 'Il tuo turno: fai una domanda o prova a indovinare';
+    el.textContent = myTurnText();
+  }
+
+  function myTurnText() {
+    return viewer().askedCount >= Q.length ? 'Hai fatto tutte le domande: ora devi indovinare!' : 'Il tuo turno: fai una domanda o prova a indovinare';
   }
 
   function canAct() {
@@ -256,7 +257,7 @@
       b.type = 'button';
       b.className = 'q' + (p.asked[i] ? ' done' : '');
       b.textContent = q;
-      b.disabled = !!(p.asked[i] || state.asked || !act);
+      b.disabled = !!(p.asked[i] || !act);
       b.addEventListener('click', function () { ask(i); });
       box.appendChild(b);
     });
@@ -278,14 +279,10 @@
   }
 
   function updateButtons() {
-    var g = $('#btn-guess'), e = $('#btn-end');
-    if (!g || !e) return;
-    var p = viewer();
-    var act = canAct();
-    var noMore = p.askedCount >= Q.length;
-    g.disabled = !act;
+    var g = $('#btn-guess');
+    if (!g) return;
+    g.disabled = !canAct();
     g.textContent = state.guessing ? 'Annulla' : 'Indovina il personaggio';
-    e.disabled = !(act && !state.guessing && (state.asked || noMore));
     var board = $('#board');
     if (board) board.classList.toggle('guess-mode', state.guessing);
   }
@@ -298,10 +295,10 @@
   }
 
   function onBoardClick(id, node) {
-    if (state.over || state.busy) return;
+    if (state.over) return;
     if (state.guessing) {
       if (node.classList.contains('down') || !canAct()) return;
-      confirmGuess(id);
+      resolveGuess(id);      // nessuna conferma: la scelta è definitiva
       return;
     }
     var p = viewer();
@@ -318,7 +315,7 @@
 
   /* ---------- domande ---------- */
   function ask(i) {
-    if (state.asked || !canAct()) return;
+    if (!canAct()) return;
     var p = viewer();
     if (p.asked[i]) return;
     if (state.mode === 'online') {
@@ -336,14 +333,21 @@
     var p = viewer();
     p.asked[i] = true;
     p.askedCount++;
-    state.asked = true;
     state.waitAnswer = false;
+    state.guessing = false;
     var entry = { who: 'me', q: i, ans: ans };
     state.log.unshift(entry);
     state.lastBanner = { owner: p, q: i, ans: ans };
     setBanner(i, ans);
     if (state.auto) autoFlip(i, ans);
-    refreshUI();
+    // Dopo la risposta il turno passa subito all'avversario
+    if (state.mode === 'online') {
+      state.myTurn = false;
+      send({ type: 'endturn' });
+      refreshUI();
+    } else {
+      computerTurn(1800);   // piccola pausa per leggere la risposta
+    }
   }
 
   function autoFlip(qi, ans) {
@@ -357,25 +361,8 @@
     });
   }
 
-  /* ---------- fine turno ---------- */
-  function endTurn() {
-    var p = viewer();
-    if (!canAct()) return;
-    if (!(state.asked || p.askedCount >= Q.length)) return;
-    state.guessing = false;
-    if (state.mode === 'online') {
-      state.asked = false;
-      state.myTurn = false;
-      send({ type: 'endturn' });
-      refreshUI();
-      return;
-    }
-    state.asked = false;
-    computerTurn();
-  }
-
   /* ---------- computer ---------- */
-  function computerTurn() {
+  function computerTurn(delay) {
     state.busy = true;
     refreshUI();
     setTimeout(function () {
@@ -414,7 +401,7 @@
       state.busy = false;
       setBanner(choice.q, ans, 'Il computer chiede (sul tuo personaggio):');
       refreshUI();
-    }, 1200);
+    }, delay || 1200);
   }
 
   function computerGuess(id) {
@@ -443,21 +430,6 @@
   }
 
   /* ---------- ipotesi finale ---------- */
-  function confirmGuess(id) {
-    var c = charById(id);
-    var m = openModal(
-      '<h2>Sei sicuro?</h2>' +
-      '<p>Pensi che il personaggio segreto sia <strong>' + esc(c.name) + '</strong>?</p>' +
-      '<img class="mini" src="' + c.img + '" alt="">' +
-      '<p>Se sbagli, perdi la partita.</p>' +
-      '<div class="modal-actions">' +
-      '<button class="btn btn-green" id="g-yes">Sì, è lui/lei</button>' +
-      '<button class="btn btn-ghost" id="g-no">No, aspetta</button>' +
-      '</div>');
-    m.querySelector('#g-no').addEventListener('click', closeModal);
-    m.querySelector('#g-yes').addEventListener('click', function () { resolveGuess(id); });
-  }
-
   function endButtons() {
     if (state && state.mode === 'online') {
       return '<div class="modal-actions">' +
@@ -489,6 +461,16 @@
     bindEndButtons(m);
   }
 
+  function ugoModal(guessed, secret, whose) {
+    var m = openModal(
+      '<img class="ugo" src="ugo.jpg" alt="Ugo">' +
+      '<h2>HAI PERSO! Ugo verrà a molestarti in qualche momento (sogni compresi)</h2>' +
+      '<p>Non era <strong>' + esc(guessed.name) + '</strong>: ' + whose + ' era <strong>' + esc(secret.name) + '</strong>.</p>' +
+      '<img class="mini" src="' + secret.img + '" alt="' + esc(secret.name) + '">' +
+      endButtons(), 'lose');
+    bindEndButtons(m);
+  }
+
   function resolveGuess(id) {
     var guessed = charById(id);
     if (state.mode === 'online') {
@@ -509,13 +491,7 @@
     if (id === opp.secret) {
       winModal('Hai', secret);
     } else {
-      var m2 = openModal(
-        '<h2>Ops, non è ' + esc(guessed.name) + '</h2>' +
-        '<p>Hai perso!</p>' +
-        '<p>Il personaggio segreto del computer era <strong>' + esc(secret.name) + '</strong>.</p>' +
-        '<img class="mini" src="' + secret.img + '" alt="' + esc(secret.name) + '">' +
-        endButtons(), 'lose');
-      bindEndButtons(m2);
+      ugoModal(guessed, secret, 'il personaggio segreto del computer');
     }
   }
 
@@ -874,7 +850,6 @@
       case 'endturn':
         if (!state) return;
         state.myTurn = true;
-        state.asked = false;
         state.guessing = false;
         refreshUI();
         break;
@@ -916,13 +891,7 @@
         if (m.correct) {
           winModal('Hai', sec);
         } else {
-          var gg = charById(m.id | 0);
-          var m3 = openModal(
-            '<h2>Ops, non è ' + esc(gg.name) + '</h2>' +
-            '<p>Vince ' + esc(oppName()) + '!</p>' +
-            '<p>Il suo personaggio segreto era <strong>' + esc(sec.name) + '</strong>.</p>' +
-            '<img class="mini" src="' + sec.img + '" alt="' + esc(sec.name) + '">' + endButtons(), 'lose');
-          bindEndButtons(m3);
+          ugoModal(charById(m.id | 0), sec, 'il personaggio segreto di ' + esc(oppName()));
         }
         break;
       }
