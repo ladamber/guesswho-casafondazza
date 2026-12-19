@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guess Who: casa Fondazza edition</title>
+  <meta name="description" content="Indovina chi: l'edizione casa Fondazza. Gioca da solo contro il computer o in due.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Guess Who: casa Fondazza edition</h1>
+  </header>
+
+  <main id="app">
+    <noscript>Per giocare serve JavaScript attivo nel browser.</noscript>
+  </main>
+
+  <div id="modal-root"></div>
+
+  <script src="data.js?v=1"></script>
+  <script src="game.js?v=1"></script>
+  <script>
+    /* Se i file del gioco non si caricano, mostra un messaggio invece di una pagina vuota */
+    (function () {
+      var app = document.getElementById('app');
+      var missing = [];
+      if (!window.CHARACTERS || !window.QUESTIONS) missing.push('data.js');
+      if (!window.__guessWhoStarted) missing.push('game.js');
+      if (missing.length) {
+        app.innerHTML = '<div style="max-width:560px;margin:30px auto;padding:20px;background:#fff;border:4px solid #e42630;border-radius:18px">' +
+          '<h2 style="margin-top:0">Il gioco non riesce a partire</h2>' +
+          '<p>Non vengono caricati questi file: <strong>' + missing.join(', ') + '</strong>.</p>' +
+          '<p>Tutti i file (<strong>index.html</strong>, <strong>style.css</strong>, <strong>data.js</strong>, <strong>game.js</strong>, le immagini…) devono stare nella stessa cartella del repository, senza sottocartelle, con i nomi scritti in minuscolo.</p></div>';
+      }
+    })();
+  </script>
+</body>
+</html>
